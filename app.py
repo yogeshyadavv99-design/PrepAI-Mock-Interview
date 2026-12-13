@@ -2,7 +2,7 @@ from datetime import datetime
 from pathlib import Path
 import pandas as pd
 import streamlit as st
-from modules.questions import generate_questions
+from modules.questions import generate_questions, parse_questions
 from modules.evaluator import evaluate_answer, parse_scores
 
 HISTORY_PATH = Path("data/interview_history.csv")
@@ -61,12 +61,14 @@ st.write("Practice role-specific interviews, get instant AI scoring, and track y
 
 if "questions_text" not in st.session_state:
     st.session_state.questions_text = ""
+if "parsed_questions" not in st.session_state:
+    st.session_state.parsed_questions = []
 if "evaluation_text" not in st.session_state:
     st.session_state.evaluation_text = ""
 if "latest_scores" not in st.session_state:
     st.session_state.latest_scores = None
 
-# Sidebar configuration
+# Sidebar: Interview Configuration
 st.sidebar.header("Interview Configuration")
 
 role = st.sidebar.selectbox(
@@ -93,7 +95,9 @@ category = st.sidebar.selectbox(
 
 if st.sidebar.button("Generate Interview Questions", use_container_width=True):
     with st.spinner("Generating questions with Qwen 2.5..."):
-        st.session_state.questions_text = generate_questions(role, experience, category)
+        raw_questions = generate_questions(role, experience, category)
+        st.session_state.questions_text = raw_questions
+        st.session_state.parsed_questions = parse_questions(raw_questions)
         st.session_state.evaluation_text = ""
         st.session_state.latest_scores = None
 
@@ -111,22 +115,35 @@ with tab_interview:
 
     with col2:
         st.subheader("2. Submit Your Answer")
-        selected_question = st.text_input(
-            "Question you are answering:",
-            placeholder="Paste or type one of the generated questions...",
-        )
+
+        if st.session_state.parsed_questions:
+            selected_question = st.selectbox(
+                "Choose a generated question:",
+                st.session_state.parsed_questions,
+            )
+            custom_question = st.text_input(
+                "Or override with a custom question (optional):",
+                placeholder="Leave blank to answer the selected question above",
+            )
+            question_to_evaluate = custom_question.strip() if custom_question.strip() else selected_question
+        else:
+            question_to_evaluate = st.text_input(
+                "Question you are answering:",
+                placeholder="Generate questions on the left or type a question here...",
+            )
+
         user_answer = st.text_area(
             "Your Answer:",
             height=180,
-            placeholder="Write your answer clearly...",
+            placeholder="Explain your approach, architecture, or technical reasoning clearly...",
         )
 
         if st.button("Evaluate & Save Answer", type="primary"):
-            if not selected_question.strip() or not user_answer.strip():
-                st.warning("Please enter both a question and your answer.")
+            if not question_to_evaluate.strip() or not user_answer.strip():
+                st.warning("Please select or enter a question and write your answer first.")
             else:
-                with st.spinner("Evaluating answer and updating history..."):
-                    eval_out = evaluate_answer(role, selected_question, user_answer)
+                with st.spinner("Evaluating your answer and saving to history..."):
+                    eval_out = evaluate_answer(role, question_to_evaluate, user_answer)
                     tech, comm, overall = parse_scores(eval_out)
                     save_attempt(role, experience, tech, comm, overall)
                     st.session_state.evaluation_text = eval_out
@@ -148,7 +165,7 @@ with tab_dashboard:
     history_df = load_history()
 
     if history_df.empty:
-        st.info("No completed evaluations yet. Evaluate an answer in the **Mock Interview** tab to populate your dashboard.")
+        st.info("No completed evaluations yet. Complete an evaluation in the **Mock Interview** tab to see your analytics.")
     else:
         k1, k2, k3, k4 = st.columns(4)
         k1.metric("Total Attempts", len(history_df))

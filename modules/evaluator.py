@@ -36,9 +36,9 @@ def evaluate_answer(role, question, answer):
             messages=[
                 {
                     "role": "user",
-                    "content": prompt
+                    "content": prompt,
                 }
-            ]
+            ],
         )
         return response["message"]["content"]
     except Exception as e:

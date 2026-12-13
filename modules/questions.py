@@ -1,8 +1,8 @@
+import re
 import ollama
 
 
 def generate_questions(role, experience, category):
-
     prompt = f"""
     You are an experienced technical interviewer.
 
@@ -18,8 +18,7 @@ def generate_questions(role, experience, category):
     3. Include practical and conceptual questions.
     4. Avoid repetitive questions.
     5. Make questions relevant to the selected job role.
-
-    Return the questions in a numbered list.
+    6. Return ONLY a clean numbered list (1. to 5.) with no extra intro or closing text.
     """
 
     try:
@@ -28,12 +27,25 @@ def generate_questions(role, experience, category):
             messages=[
                 {
                     "role": "user",
-                    "content": prompt
+                    "content": prompt,
                 }
-            ]
+            ],
         )
-
         return response["message"]["content"]
-
     except Exception as e:
         return f"Error generating questions: {str(e)}"
+
+
+def parse_questions(questions_text):
+    if not questions_text or questions_text.startswith("Error generating questions:"):
+        return []
+
+    parsed = []
+    for line in questions_text.splitlines():
+        line = line.strip()
+        if not line:
+            continue
+        cleaned = re.sub(r"^\d+[\.\)\-:]\s*", "", line)
+        if cleaned != line:
+            parsed.append(cleaned)
+    return parsed
